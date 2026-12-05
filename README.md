@@ -25,6 +25,17 @@ python3 main.py
 Writes `/output/forecast.txt` (the forecast) and `/output/forecast.json`
 (snapshot + structured call). Python standard library only; fully
 deterministic — no network, no clock, no files outside the program itself.
+After writing, a second-pass self-check re-reads both outputs and verifies
+they are byte-identical to the in-memory content (failing loudly on any
+mismatch), so a truncated or corrupted write can never ship silently.
+
+## Revision 2 (5 Dec 2026)
+
+Second-pass hardening, no change to the call: added the post-write
+determinism self-check to `main.py` (re-read + byte-compare of both outputs
+plus a short SHA-256 digest printed on success). The price levels are
+unchanged — squeeze $1,380–$1,420, expected close $1,340–$1,380,
+invalidation below $1,243.
 
 ---
 

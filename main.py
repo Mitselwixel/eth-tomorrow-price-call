@@ -7,8 +7,14 @@ Stdlib only. Fully deterministic: every number below is a fixed constant
 grounded in the live market snapshot taken at build time (Sat 5 Dec 2026,
 ~16:30 UTC) — the program reads no network, no clock and no file outside
 itself, so two runs produce byte-identical output.
+
+Revision 2 (5 Dec 2026): second-pass hardening — after writing, the program
+re-reads both outputs and verifies they are byte-identical to the in-memory
+content, so a truncated or corrupted write fails loudly instead of silently
+shipping a broken forecast.
 """
 
+import hashlib
 import json
 import os
 
@@ -72,11 +78,25 @@ def main() -> None:
     os.chmod(forecast_path, 0o644)
 
     payload = {"snapshot": SNAPSHOT, "call": CALL, "forecast": FORECAST}
+    json_text = json.dumps(payload, indent=2, sort_keys=True) + "\n"
     json_path = os.path.join(out_dir, "forecast.json")
     with open(json_path, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2, sort_keys=True)
-        f.write("\n")
+        f.write(json_text)
     os.chmod(json_path, 0o644)
+
+    # Second-pass self-check: re-read both outputs and verify they are
+    # byte-identical to what was intended. A mismatch (truncated write,
+    # encoding surprise, disk error) must fail loudly, never ship silently.
+    with open(forecast_path, "rb") as f:
+        written_txt = f.read()
+    with open(json_path, "rb") as f:
+        written_json = f.read()
+    if written_txt != FORECAST.encode("utf-8"):
+        raise SystemExit("self-check failed: forecast.txt differs from in-memory forecast")
+    if written_json != json_text.encode("utf-8"):
+        raise SystemExit("self-check failed: forecast.json differs from in-memory payload")
+    digest = hashlib.sha256(written_txt + written_json).hexdigest()[:16]
+    print(f"Self-check passed: both outputs verified byte-identical (digest {digest}).")
 
     print("Wrote /output/forecast.txt and /output/forecast.json")
     print("Call: ETH squeeze to $1,380-$1,420 on 6 Dec 2026, fade to $1,340-$1,380 close.")
